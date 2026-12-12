@@ -1,0 +1,32 @@
+#!/data/data/com.termux/files/usr/bin/sh
+# touchpad on|off|status  — alterna el modo de entrada tactil de Termux:X11.
+#   on  = trackpad (touchMode=1): el dedo mueve un cursor como el touchpad de una
+#         notebook (para usar el escritorio XFCE SIN mouse: hover, clic preciso,
+#         clic derecho con 2 dedos, scroll con 2 dedos).
+#   off = toque directo / simulado (touchMode=2): el clic cae donde tocas (default).
+# Edita las prefs de com.termux.x11 por adb-local y reconecta el frontend (XFCE sobrevive).
+# Funciona en Termux y en el proot (ambos tienen adb). Repo: guillermopsico/touchpad-x11
+PREF=shared_prefs/com.termux.x11_preferences.xml
+
+toast() { command -v termux-toast >/dev/null 2>&1 && termux-toast -g top "$1"; }
+
+dev=$(adb devices 2>/dev/null | awk "\$2==\"device\"{print \$1; exit}")
+[ -z "$dev" ] && { echo "No hay device adb listo (depuracion inalambrica apagada?)"; toast "touchpad: no hay device adb"; exit 1; }
+
+cur() { adb -s "$dev" shell "run-as com.termux.x11 grep -o 'touchMode[^0-9]*[0-9]' $PREF" 2>/dev/null | tr -dc 0-9; }
+
+set_mode() {
+  adb -s "$dev" shell "am force-stop com.termux.x11" >/dev/null 2>&1
+  adb -s "$dev" shell "run-as com.termux.x11 sed -i 's#<string name=\"touchMode\">[0-9]</string>#<string name=\"touchMode\">'$1'</string>#' $PREF"
+  adb -s "$dev" shell "am start -n com.termux.x11/.MainActivity" >/dev/null 2>&1
+}
+
+case "$1" in
+  on)  set_mode 1; echo "touchpad ON (trackpad): dedo=cursor, tap=clic, 2 dedos=clic derecho."; toast "Touchpad ON (trackpad)";;
+  off) set_mode 2; echo "touchpad OFF (toque directo): el clic cae donde tocas."; toast "Touchpad OFF (toque directo)";;
+  status|"") m=$(cur); case "$m" in
+      1) echo "touchpad ON  (trackpad, touchMode=1)"; toast "Touchpad: ON";;
+      2) echo "touchpad OFF (toque directo, touchMode=2)"; toast "Touchpad: OFF";;
+      *) echo "touchMode=$m"; toast "touchMode=$m";; esac;;
+  *) echo "uso: touchpad on|off|status";;
+esac
